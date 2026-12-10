@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="it">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Il sistema compromesso · SIA QUEST</title>
+    <link rel="stylesheet" href="../css/style.css">
+    <style>
+        #game .grid {
+            grid-template-columns: repeat(2, 1fr)
+        }
+    </style>
+</head>
+
+<body>
+    <main class="wrap">
+        <header class="top">
+            <div class="logo">SIA QUEST</div>
+            <div class="tag">MISSIONE 01/5</div>
+        </header>
+        <section class="panel">
+            <h1>Il sistema compromesso</h1>
+            <p class="muted">Memory digitale · Informatica</p>
+            <div id="game"></div>
+        </section>
+        <footer>Completate la prova e riportate il codice sul computer centrale.</footer>
+    </main>
+    <script>
+        // [termine, funzione, cifra, livello di protezione]
+        const L = [["PASSWORD", "Codice segreto per accedere a un account", "8", "Accesso"], ["BACKUP", "Copia di sicurezza dei dati", "4", "Dati"], ["FIREWALL", "Sistema che controlla il traffico di rete", "6", "Rete"], ["PHISHING", "Tentativo fraudolento di ottenere informazioni", "2", "Minacce"]];
+        const SK = "siaquest_" + location.pathname + "_ok";
+        const wasSolved = () => { try { return localStorage.getItem(SK) === "1" } catch (e) { return false } };
+        const markSolved = () => { try { localStorage.setItem(SK, "1") } catch (e) { } };
+        const banner = () => wasSolved() ? '<div class="notice">Prova già superata. Il vostro codice: <span class="code">8462</span></div>' : "";
+        const MAX = 14;
+        let deck, open, found, moves, lock;
+        function start() {
+            deck = []; L.forEach((p, i) => deck.push({ id: i, t: p[0] }, { id: i, t: p[1] }));
+            for (let i = deck.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1));[deck[i], deck[j]] = [deck[j], deck[i]] }
+            open = []; found = []; moves = 0; lock = false; draw()
+        }
+        function draw() {
+            const left = MAX - moves, over = left <= 0 && found.length < 4, win = found.length === 4; if (win) markSolved();
+            document.getElementById("game").innerHTML = `${banner()}<p>Quattro minacce hanno colpito il sistema. Ogni <b>termine</b> ha la sua <b>funzione</b>: trovate le coppie giuste per riattivare i quattro livelli di protezione. Ogni coppia riattivata accende una cifra del codice.</p>
+     <p class="small muted">Energia del sistema: ${left} tentativi</p><div class="bar"><i style="width:${Math.max(left, 0) / MAX * 100}%"></i></div>
+     <div class="slots">${L.map((p, i) => `<div class="slot ${found.includes(i) ? "on" : ""}">${p[3]}<b>${found.includes(i) ? p[2] : "?"}</b></div>`).join("")}</div>
+     <div class="grid">${deck.map((c, i) => { const shown = found.includes(c.id) || open.includes(i); const cls = found.includes(c.id) ? "done" : shown ? "open" : "closed"; return `<div class="tile ${cls}" role="button" tabindex="0" aria-label="${shown ? c.t : "Carta coperta"}" onclick="flip(${i})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();flip(${i})}">${shown ? c.t : "?"}</div>` }).join("")}</div>
+     ${win ? `<div class="notice"><b>Livelli riattivati.</b> Leggete le cifre da sinistra a destra, nell'ordine dei livelli.<p class="code">CODICE: ${L.map(p => p[2]).join("")}</p></div>` : ""}
+     ${over ? `<p class="error">Energia esaurita: il sistema si è riavviato.</p><button onclick="start()">RIPROVA</button>` : ""}`
+        }
+        function flip(i) {
+            if (lock || moves >= MAX || found.includes(deck[i].id) || open.includes(i)) return;
+            open.push(i);
+            if (open.length === 2) {
+                moves++; const a = deck[open[0]], b = deck[open[1]];
+                if (a.id === b.id && a.t !== b.t) { found.push(a.id); open = [] }
+                else { lock = true; draw(); setTimeout(() => { open = []; lock = false; draw() }, 900); return }
+            }
+            draw()
+        }
+        start();
+    </script>
+</body>
+
+</html>

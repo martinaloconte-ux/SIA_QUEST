@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="it">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>L'algoritmo impazzito · SIA QUEST</title>
+    <link rel="stylesheet" href="../css/style.css">
+    <style>
+        .board{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;max-width:340px;margin:14px auto;padding:8px;background:#0a1e2c;border:1px solid #1b5369;border-radius:16px}
+        .cell{position:relative;aspect-ratio:1;border-radius:10px;background:#0c2030;border:1px solid #31546a;display:flex;align-items:center;justify-content:center;font-size:1.5rem;transition:background .25s}
+        .cell i{position:absolute;top:2px;left:4px;font-size:.55rem;font-style:normal;color:#587c8f}
+        .cell.trail{background:#174a3e;border-color:var(--green)}
+        .cell .tr{color:var(--green);font-size:1.1rem;font-weight:bold}
+        .cell.wall{background:#3a1a28;border-color:var(--red)}
+        .cell.boom{background:#6b2038;animation:shake .4s}
+        .cell.packet{background:#2d2a18;border-color:var(--gold);animation:bob 1.4s ease-in-out infinite}
+        .cell.goal{border:2px dashed var(--gold);background:#1b2e2a}
+        .cell.bot{background:#20536a;border-color:var(--cyan);animation:hop .3s}
+        .cell .rb{font-size:1.7rem}
+        .cell .dir{position:absolute;right:4px;bottom:1px;font-size:.75rem;color:var(--cyan)}
+        .board.win .cell.bot{background:#1d6b4f;border-color:var(--green);box-shadow:0 0 22px var(--green);animation:dance .5s ease-in-out 4}
+        .legend5{display:flex;flex-wrap:wrap;gap:6px 14px;justify-content:center;font-size:.85rem;color:var(--muted);margin:6px 0}
+        .tile{position:relative}
+        .tile .ord{position:absolute;top:-8px;left:-8px;width:24px;height:24px;border-radius:50%;background:var(--gold);color:#06202c;font-size:.8rem;display:flex;align-items:center;justify-content:center}
+        .stat{text-align:center;font-weight:bold;color:var(--gold)}
+        @keyframes hop{50%{transform:scale(1.12)}}
+        @keyframes bob{50%{transform:translateY(-3px)}}
+        @keyframes shake{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+        @keyframes dance{25%{transform:rotate(-12deg) scale(1.1)}75%{transform:rotate(12deg) scale(1.1)}}
+        @media(prefers-reduced-motion:reduce){.cell,.board.win .cell.bot{animation:none!important}}
+    </style>
+</head>
+
+<body>
+    <main class="wrap">
+        <header class="top">
+            <div class="logo">SIA QUEST</div>
+            <div class="tag">MISSIONE 05/5</div>
+        </header>
+        <section class="panel">
+            <h1>L'algoritmo impazzito</h1>
+            <p class="muted">Puzzle di logica · Algoritmi</p>
+            <div id="game"></div>
+        </section>
+        <footer>Completate la prova e riportate il codice sul computer centrale.</footer>
+    </main>
+    <script>
+        const steps = ["AVANZA DI 2 CASELLE", "GIRA A SINISTRA", "AVANZA DI 2 CASELLE", "GIRA A DESTRA", "AVANZA DI 1 CASELLA"];
+        const icons = ["⏩", "↰", "⏩", "↱", "▶️"];
+        const moves = [["F", 2], ["L"], ["F", 2], ["R"], ["F", 1]];   // cosa fa davvero ogni istruzione
+        const scrambled = [2, 4, 0, 3, 1]; let chosen = [], running = false;
+
+        // Griglia 5×5: colonne A–E, righe 1–5 (la 5 è in alto). Il robot parte da B2 verso Est.
+        const COLS = "ABCDE", ARROW = ["▲", "▶", "▼", "◀"], DX = [0, 1, 0, -1], DY = [1, 0, -1, 0];
+        const WALLS = ["4,2", "1,4"];        // firewall: E2 e B4
+        const PACKETS = ["2,2", "3,3"];      // pacchetti dati: C2 e D3
+        let bot, trail, pts, got, hit;
+        const label = () => COLS[bot.x] + bot.y;
+        function reset() { bot = { x: 1, y: 2, d: 1 }; trail = { "1,2": "" }; pts = ["B2"]; got = []; hit = null; }
+        function board() {
+            let h = "";
+            for (let y = 5; y >= 1; y--) for (let x = 0; x < 5; x++) {
+                const k = x + "," + y; let c = "cell", icon = "";
+                if (bot.x === x && bot.y === y) { c += " bot"; icon = `<span class="rb">🤖</span><span class="dir">${ARROW[bot.d]}</span>`; }
+                else {
+                    if (k in trail) c += " trail";
+                    if (WALLS.includes(k)) { c += hit === k ? " wall boom" : " wall"; icon = hit === k ? "💥" : "🔥"; }
+                    else if (PACKETS.includes(k) && !got.includes(k)) { c += " packet"; icon = "💾"; }
+                    else if (k === "4,4") { c += " goal"; icon = "🖥️"; }
+                    else if (k === "1,2") icon = "🏁";
+                    else if (trail[k]) icon = `<span class="tr">${trail[k]}</span>`;
+                }
+                h += `<div class="${c}"><i>${COLS[x]}${y}</i>${icon}</div>`;
+            }
+            return h;
+        }
+        const stat = () => `💾 Pacchetti recuperati: ${got.length}/${PACKETS.length}`;
+
+        function draw() { document.getElementById("game").innerHTML = `<p>Il robot parte da B2 ed è rivolto verso destra (Est). Riordinate le istruzioni cliccandole nell'ordine corretto. Poi eseguite il percorso e guardate dove arriva.</p><p>Lungo la strada ci sono dei <b>pacchetti dati 💾</b> da recuperare e dei <b>firewall 🔥</b> che bloccano il robot. Il server accetta il robot solo se ha raccolto tutti i pacchetti.</p><div class="legend5"><span>🤖 robot</span><span>💾 pacchetto dati</span><span>🔥 firewall</span><span>🖥️ server (E4)</span></div><div class="board" id="board">${board()}</div><div class="stat" id="stat">${stat()}</div><div class="grid" style="margin-top:14px">${scrambled.map((n) => `<div class="tile ${chosen.includes(n) ? "done" : ""}" onclick="pick(${n})">${chosen.includes(n) ? `<span class="ord">${chosen.indexOf(n) + 1}</span>` : ""}${icons[n]} ${steps[n]}</div>`).join("")}</div><p>Sequenza scelta: ${chosen.map(n => steps[n]).join(" → ") || "nessuna"}</p><button class="secondary" onclick="undo()">ANNULLA ULTIMA</button> <button class="secondary" onclick="clearAll()">RICOMINCIA</button> <button onclick="run()">ESEGUI ALGORITMO</button><div id="result"></div>` }
+        function pick(n) { if (running || chosen.includes(n)) return; chosen.push(n); reset(); draw() }
+        function undo() { if (running) return; chosen.pop(); reset(); draw() }
+        function clearAll() { if (running) return; chosen = []; reset(); draw() }
+
+        function result(html) { running = false; const r = document.getElementById("result"); r.innerHTML = html; if (r.scrollIntoView) r.scrollIntoView({ behavior: "smooth", block: "nearest" }); }
+        function run() {
+            if (running || !chosen.length) return;
+            reset(); draw(); running = true;
+            const bd = document.getElementById("board"); if (bd.scrollIntoView) bd.scrollIntoView({ behavior: "smooth", block: "center" });
+            // ogni istruzione diventa una serie di azioni elementari: un passo avanti alla volta, oppure una rotazione
+            const actions = [];
+            chosen.forEach(n => { const m = moves[n]; if (m[0] === "F") for (let i = 0; i < m[1]; i++) actions.push("F"); else actions.push(m[0]); });
+            let i = 0;
+            const show = () => { document.getElementById("board").innerHTML = board(); document.getElementById("stat").textContent = stat(); };
+            const step = () => {
+                if (i >= actions.length) {
+                    if (pts[pts.length - 1] !== label()) pts.push(label());
+                    const atServer = bot.x === 4 && bot.y === 4;
+                    if (atServer && got.length === PACKETS.length && chosen.length === steps.length) {
+                        document.getElementById("board").classList.add("win");
+                        result(`<div class="notice"><p>🎉 Robot: ${pts.join(" → ")}</p><p>Pacchetti recuperati e server raggiunto: destinazione raggiunta!</p><p class="code">CODICE: E4</p></div>`);
+                    } else if (atServer && got.length < PACKETS.length) {
+                        result(`<p class="error">Il robot è arrivato al server, ma gli mancano ${PACKETS.length - got.length} pacchetti dati 💾: accesso negato. Esiste un percorso che li raccoglie tutti.</p>`);
+                    } else result(`<p class="error">Il robot si è fermato in ${label()}: il server si trova in E4. Controllate l'ordine delle istruzioni e riprovate.</p>`);
+                    return;
+                }
+                const a = actions[i++];
+                if (a === "L" || a === "R") {
+                    if (pts[pts.length - 1] !== label()) pts.push(label());
+                    bot.d = (bot.d + (a === "L" ? 3 : 1)) % 4;
+                }
+                else {
+                    const nx = bot.x + DX[bot.d], ny = bot.y + DY[bot.d], k = nx + "," + ny;
+                    if (nx < 0 || nx > 4 || ny < 1 || ny > 5) { result(`<p class="error">Il robot ha urtato il bordo della griglia in ${label()}: il programma si è interrotto.</p>`); return; }
+                    if (WALLS.includes(k)) { hit = k; show(); result(`<p class="error">Il robot è finito contro un firewall in ${COLS[nx]}${ny}: il programma si è interrotto.</p>`); return; }
+                    if (!trail[bot.x + "," + bot.y]) trail[bot.x + "," + bot.y] = ARROW[bot.d];
+                    bot.x = nx; bot.y = ny; trail[k] = trail[k] || "";
+                    if (PACKETS.includes(k) && !got.includes(k)) got.push(k);
+                }
+                show();
+                setTimeout(step, 450);
+            };
+            setTimeout(step, 300);
+        }
+        reset(); draw();
+    </script>
+</body>
+
+</html>

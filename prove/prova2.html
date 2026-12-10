@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="it">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Il bilancio misterioso · SIA QUEST</title>
+    <link rel="stylesheet" href="../css/style.css">
+    <style>
+        .card2{padding:22px 14px;margin:12px 0;background:#18384b;border:2px solid #39718a;border-radius:16px;text-align:center;font-size:1.15rem;font-weight:bold;transition:border-color .2s}
+        .card2.ok{border-color:var(--green)} .card2.ko{border-color:var(--red);animation:sh .3s}
+        @keyframes sh{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+        .choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+        .meter{margin:10px 0}.meter .lab{display:flex;justify-content:space-between;font-size:.9rem;color:var(--muted)}
+        .meter .track{height:18px;background:#071a28;border-radius:9px;overflow:hidden}
+        .meter .fill{height:100%;transition:width .6s}.fill.r{background:var(--green)}.fill.c{background:var(--red)}
+        .legend{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:12px 0}
+        .legend div{padding:10px;border-radius:10px;background:#102f40;font-size:.9rem}
+    </style>
+</head>
+
+<body>
+    <main class="wrap">
+        <header class="top">
+            <div class="logo">SIA QUEST</div>
+            <div class="tag">MISSIONE 02/5</div>
+        </header>
+        <section class="panel">
+            <h1>Il bilancio misterioso</h1>
+            <p class="muted">Puzzle contabile · Economia aziendale</p>
+            <div id="game"></div>
+        </section>
+        <footer>Completate la prova e riportate il codice sul computer centrale.</footer>
+    </main>
+    <script>
+        // [voce, importo, categoria, spiegazione mostrata quando la risposta è giusta]
+        const items = [
+            ["Vendita 20 zaini × 15 €", 300, "ricavo", "Il negozio vende e i clienti pagano: i soldi ENTRANO in cassa."],
+            ["Vendita 30 astucci × 5 €", 150, "ricavo", "Altri clienti che pagano: altri soldi che ENTRANO."],
+            ["Acquisto 20 zaini × 9 €", 180, "costo", "Prima di vendere bisogna comprare la merce: i soldi ESCONO."],
+            ["Acquisto 30 astucci × 2 €", 60, "costo", "Anche gli astucci vanno comprati dal fornitore: i soldi ESCONO."],
+            ["Spese di gestione", 180, "costo", "Luce, affitto e altre spese per tenere aperto il negozio: i soldi ESCONO."],
+            ["Valore di un singolo zaino", 15, "esca", "È solo il prezzo di un oggetto: nessuno ha pagato o incassato niente."],
+            ["Ordine annullato", 50, "esca", "L'ordine è saltato: non è entrato né uscito nemmeno un euro."]
+        ];
+        const TOT = 450; // scala delle barre
+        let deck = items.map((_, i) => i).sort(() => Math.random() - .5), ric = 0, cos = 0, errors = 0, last = null;
+
+        function meter(label, val, cls) {
+            return `<div class="meter"><div class="lab"><span>${label}</span><b>${val} €</b></div><div class="track"><div class="fill ${cls}" style="width:${Math.min(val / TOT * 100, 100)}%"></div></div></div>`;
+        }
+        function draw() {
+            const left = deck.length, n = items.length;
+            let html = `<p>Siete i nuovi titolari di <b>SPORT &amp; SCHOOL</b>, un negozio di zaini e astucci. Il registro di cassa di questo mese è finito in pezzi: smistate ogni voce per scoprire se il negozio ha guadagnato o perso.</p>
+            <div class="legend"><div><b style="color:var(--green)">RICAVO</b><br>soldi che entrano grazie alle vendite</div><div><b style="color:var(--red)">COSTO</b><br>soldi spesi per comprare merce e per gestire il negozio</div><div><b style="color:var(--gold)">UTILE</b><br>Ricavi − Costi: quello che resta al negozio</div></div>
+            ${meter("Ricavi", ric, "r")}${meter("Costi", cos, "c")}
+            <p class="small muted">Voci smistate: ${n - left}/${n} · Errori: ${errors}</p>`;
+            if (left > 0) {
+                const it = items[deck[0]];
+                html += `<div class="card2 ${last ? (last.ok ? "ok" : "ko") : ""}">${it[0]}</div>
+                <div class="choices"><button onclick="answer('ricavo')">💰 RICAVO</button><button onclick="answer('costo')">🧾 COSTO</button><button class="secondary" onclick="answer('esca')">🚫 NON È UN MOVIMENTO</button></div>`;
+            } else {
+                html += `<div class="notice"><b>Registro ricostruito!</b> Ora tocca a voi: usate i due totali qui sopra per calcolare l'utile.</div>
+                <label for="u">Utile = Ricavi − Costi (in €)</label><input id="u" inputmode="numeric" placeholder="Scrivete il risultato" onkeydown="if(event.key==='Enter')check()"><button onclick="check()">CALCOLA L'UTILE</button>`;
+            }
+            if (last) html += `<p class="${last.ok ? "status" : "error"}">${last.t}</p>`;
+            html += `<div id="result"></div>`;
+            document.getElementById("game").innerHTML = html;
+        }
+        function answer(cat) {
+            const i = deck[0], it = items[i];
+            if (cat === it[2]) {
+                deck.shift();
+                if (cat === "ricavo") ric += it[1];
+                if (cat === "costo") cos += it[1];
+                last = { ok: true, t: "✓ " + it[3] };
+            } else {
+                errors++;
+                deck.push(deck.shift());
+                last = { ok: false, t: "Non è lì! Chiedetevi: arrivano soldi, escono soldi o non succede niente? La voce tornerà più tardi." };
+            }
+            draw();
+        }
+        function check() {
+            const v = document.getElementById("u").value.replace(/[^0-9-]/g, "");
+            const u = ric - cos;
+            if (v === String(u)) {
+                document.getElementById("result").innerHTML = `<div class="notice"><p>Ricavi: ${ric} € · Costi: ${cos} €</p><p>Utile = Ricavi − Costi = ${u} €</p><p>Il negozio chiude il mese in guadagno: la cassaforte si apre!</p><p class="code">CODICE: 0030</p></div>`;
+            } else {
+                document.getElementById("result").innerHTML = `<p class="error">Non torna. Guardate le due barre: ricavi ${ric} €, costi ${cos} €. L'utile è la differenza tra i due.</p>`;
+            }
+        }
+        draw();
+    </script>
+</body>
+
+</html>
+
+</html>

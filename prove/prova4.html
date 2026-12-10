@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="it">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>L'archivio aziendale · SIA QUEST</title>
+    <link rel="stylesheet" href="../css/style.css">
+    <style>
+        .desk{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;padding:14px;background:#0a1e2c;border:1px dashed #31546a;border-radius:16px;margin:12px 0;min-height:110px}
+        .paper{background:#f2ecd9;color:#1d2a33;padding:10px;border-radius:6px;font-size:.85rem;line-height:1.35;box-shadow:0 4px 10px #0006;cursor:pointer;transition:transform .15s;min-height:88px}
+        .paper .ic{font-size:1.3rem;display:block}
+        .paper.sel{outline:3px solid var(--gold);transform:translateY(-6px) rotate(0deg)!important}
+        .paper.nope{animation:sh .35s;outline:3px solid var(--red)}
+        .drawers{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:12px 0}
+        .drawer{background:#18384b;border:2px solid #39718a;border-radius:12px;padding:10px;text-align:center;cursor:pointer;transition:transform .15s}
+        .drawer:hover{transform:translateY(-2px)}
+        .drawer .ic{font-size:1.8rem}
+        .drawer.pop{animation:pop .4s;border-color:var(--green)}
+        .drawer.nope{animation:sh .35s;border-color:var(--red)}
+        .slip{background:#f2ecd9;color:#1d2a33;padding:10px 12px;border-radius:6px;margin:8px 0;font-size:.9rem}
+        .only-m{display:none}
+        @media(max-width:600px){
+            .only-m{display:block}
+            .desk{grid-template-columns:repeat(2,1fr);padding:10px;gap:8px}
+            .paper{font-size:.78rem;padding:8px;min-height:80px}
+            .dock{position:sticky;bottom:0;z-index:10;background:#071321f2;margin:8px -8px 0;padding:6px 8px;border-top:1px solid #1b5369;border-radius:12px 12px 0 0}
+            .drawers{grid-template-columns:repeat(4,1fr);gap:6px;margin:4px 0}
+            .drawer{padding:6px 2px;border-radius:10px}
+            .drawer .ic{font-size:1.4rem}
+            .drawer b{font-size:.62rem;display:block}
+            .drawer .dd{display:none}
+        }
+        @keyframes sh{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+        @keyframes pop{50%{transform:scale(1.08)}}
+        @media(prefers-reduced-motion:reduce){.pop,.nope{animation:none!important}}
+    </style>
+</head>
+
+<body>
+    <main class="wrap">
+        <header class="top">
+            <div class="logo">SIA QUEST</div>
+            <div class="tag">MISSIONE 04/5</div>
+        </header>
+        <section class="panel">
+            <h1>L'archivio aziendale</h1>
+            <p class="muted">Escape puzzle · Gestione dei dati</p>
+            <div id="game"></div>
+        </section>
+        <footer>Completate la prova e riportate il codice sul computer centrale.</footer>
+    </main>
+    <script>
+        // [icona, testo del documento, cassetto giusto]
+        const docs = [
+            ["👤", "Scheda cliente: Marco Bianchi, telefono e indirizzo di consegna", "clienti"],
+            ["🧾", "Fattura n. 103 emessa a Marco: 1 mouse, 25 €", "fatture"],
+            ["💲", "Listino prezzi della ditta TechParts (fornisce mouse e tastiere)", "fornitori"],
+            ["🏖️", "Pubblicità: crociera nel Mediterraneo in offerta", "cestino"],
+            ["🧾", "Fattura n. 101 emessa ad Anna: 1 mouse, 45 €", "fatture"],
+            ["✉️", "Richiesta di informazioni inviata dalla cliente Sara Verdi", "clienti"],
+            ["📝", "Modulo privacy firmato dal cliente Paolo Neri", "clienti"],
+            ["🚚", "Bolla di consegna: 50 monitor arrivati dal fornitore DisplayPro", "fornitori"],
+            ["🍕", "Volantino della pizzeria all'angolo: pizza + bibita a 5 €", "cestino"],
+            ["📑", "Contratto di fornitura firmato con la ditta MouseWorld", "fornitori"],
+            ["🧾", "Fattura n. 106 emessa a Giulia: 1 mouse, 55 €", "fatture"],
+            ["☕", "Appunto: ricordarsi di comprare il caffè per la macchinetta", "cestino"]
+        ];
+        const drawers = {
+            clienti: ["👥", "CLIENTI", "schede e richieste delle persone che comprano da noi"],
+            fornitori: ["📦", "FORNITORI", "documenti delle ditte da cui compriamo la merce"],
+            fatture: ["🧾", "FATTURE DI VENDITA", "i documenti con cui facciamo pagare i clienti"],
+            cestino: ["🗑️", "CESTINO", "tutto ciò che non c'entra con l'azienda"]
+        };
+        let done = {}, sel = null, errors = 0, msg = "", flash = {};
+
+        function draw() {
+            const left = docs.map((_, i) => i).filter(i => !(i in done));
+            const count = k => Object.values(done).filter(v => v === k).length;
+            let html = `<p>Il direttore ha lasciato sulla scrivania una montagna di carte. Prima di ritrovare i dati mancanti bisogna <b>riordinare l'archivio</b>: toccate un foglio, poi toccate il cassetto giusto.</p>
+            <p class="small muted only-m">Cassetti: 👥 chi compra da noi · 📦 ditte da cui compriamo · 🧾 documenti per farsi pagare · 🗑️ cose inutili.</p>
+            <p class="small muted">Documenti archiviati: ${docs.length - left.length}/${docs.length} · Errori: ${errors}</p>`;
+            if (left.length) {
+                html += `<div class="desk">${left.map(i => `<div class="paper ${sel === i ? "sel" : ""} ${flash.paper === i ? "nope" : ""}" style="transform:rotate(${(i * 7) % 9 - 4}deg)" role="button" tabindex="0" onclick="pick(${i})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();pick(${i})}"><span class="ic">${docs[i][0]}</span>${docs[i][1]}</div>`).join("")}</div>`;
+            }
+            const msgHtml = msg ? `<p class="${msg[0] === "✓" ? "status" : "error"}" style="margin:6px 0">${msg}</p>` : "";
+            html += `<div class="dock">${msgHtml}<div class="drawers">${Object.keys(drawers).map(k => `<div class="drawer ${flash.ok === k ? "pop" : ""} ${flash.bad === k ? "nope" : ""}" role="button" tabindex="0" onclick="put('${k}')" onkeydown="if(event.key==='Enter'){put('${k}')}"><div class="ic">${drawers[k][0]}</div><b>${drawers[k][1]}</b><br><span class="small muted dd">${drawers[k][2]}</span><br><span class="status small">${count(k)} ${count(k) === 1 ? "documento" : "documenti"}</span></div>`).join("")}</div></div>`;
+            if (!left.length) {
+                html += `<div class="notice"><b>Archivio in ordine!</b> Il cassetto delle fatture si apre. Il direttore chiede: <i>«Quanto abbiamo fatturato in tutto ai clienti?»</i> Sommate gli importi delle fatture.</div>
+                ${docs.filter(d => d[2] === "fatture").map(d => `<div class="slip">${d[0]} ${d[1]}</div>`).join("")}
+                <label for="tot">Totale fatturato (€)</label><input id="tot" inputmode="numeric" placeholder="Scrivete il totale" onkeydown="if(event.key==='Enter')verify()"><button onclick="verify()">CONSEGNA IL TOTALE</button><div id="verify"></div>`;
+            }
+            document.getElementById("game").innerHTML = html;
+            flash = {};
+        }
+        function pick(i) { sel = sel === i ? null : i; msg = ""; draw(); }
+        function put(k) {
+            if (sel === null) { msg = "Prima toccate un foglio sulla scrivania."; draw(); return; }
+            if (docs[sel][2] === k) { done[sel] = k; flash = { ok: k }; msg = "✓ Archiviato in " + drawers[k][1] + "."; sel = null; }
+            else { errors++; flash = { bad: k, paper: sel }; msg = "Non va lì! Rileggete cosa contiene il cassetto e confrontatelo con il foglio."; }
+            draw();
+        }
+        function verify() {
+            const total = docs.filter(d => d[2] === "fatture").reduce((s, d) => s + Number(d[1].match(/(\d+) €/)[1]), 0);
+            const v = document.getElementById("tot").value.replace(/[^0-9]/g, "");
+            document.getElementById("verify").innerHTML = v === String(total)
+                ? `<div class="notice">Esatto: 45 € + 25 € + 55 € = ${total} €. Il direttore sorride: l'archivio è di nuovo in ordine.<p class="code">CODICE: 0125</p></div>`
+                : '<p class="error">Il totale non torna. Sommate gli importi in euro delle tre fatture di vendita.</p>';
+        }
+        draw();
+    </script>
+</body>
+
+</html>

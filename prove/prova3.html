@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="it">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Il caso dei dati scomparsi · SIA QUEST</title>
+    <link rel="stylesheet" href="../css/style.css">
+    <style>
+        .cw{display:grid;grid-template-columns:repeat(9,minmax(0,36px));gap:2px;justify-content:center;margin:14px 0}
+        .cw .cell{position:relative}
+        .cw input{width:100%;aspect-ratio:1;padding:0;margin:0;text-align:center;font-weight:bold;font-size:1.1rem;text-transform:uppercase;border-radius:6px}
+        .cw .num{position:absolute;top:1px;left:3px;font-size:.55rem;color:var(--muted);pointer-events:none}
+        .cw .badge{position:absolute;bottom:0;right:3px;font-size:.6rem;color:var(--gold);pointer-events:none}
+        .cw .key input{border-color:var(--gold);background:#2d3d1f}
+        .cw input.act{background:#20536a}
+        .cw input.cur{outline:2px solid var(--cyan)}
+        .cw input.bad{border-color:var(--red);color:var(--red)}
+        .now{position:sticky;top:0;z-index:10;background:#102f40;border-left:4px solid var(--gold);padding:10px 12px;border-radius:10px;min-height:48px}
+        .clues{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+        .clues p{margin:6px 0;font-size:.92rem;cursor:pointer}
+        .clues b{color:var(--cyan)}
+        .kw{font:900 1.6rem monospace;letter-spacing:8px;color:var(--gold);text-align:center;margin:8px 0}
+    </style>
+</head>
+
+<body>
+    <main class="wrap">
+        <header class="top">
+            <div class="logo">SIA QUEST</div>
+            <div class="tag">MISSIONE 03/5</div>
+        </header>
+        <section class="panel">
+            <h1>Il caso dei dati scomparsi</h1>
+            <p class="muted">Cruciverba investigativo · Diritto e privacy</p>
+            <div id="game"></div>
+        </section>
+        <footer>Completate la prova e riportate il codice sul computer centrale.</footer>
+    </main>
+    <script>
+        // n = numero, d = direzione (o = orizzontale, v = verticale), r/c = casella di partenza
+        const words = [
+            { n: 1, d: "v", r: 0, c: 4, a: "COMPUTER", q: "Dispositivo con tastiera e schermo dove spesso sono salvati i tuoi dati personali." },
+            { n: 2, d: "v", r: 2, c: 2, a: "PRIVACY", q: "In inglese, il diritto alla riservatezza della propria vita personale." },
+            { n: 3, d: "v", r: 5, c: 0, a: "PASSWORD", q: "Parola segreta che protegge l'accesso a un account." },
+            { n: 4, d: "o", r: 7, c: 0, a: "SICUREZZA", q: "Insieme di misure che proteggono i dati da accessi non autorizzati." },
+            { n: 5, d: "v", r: 7, c: 8, a: "ACCESSO", q: "Il diritto di chiedere a un'azienda quali dati ha su di noi." },
+            { n: 6, d: "o", r: 13, c: 1, a: "TELEFONO", q: "Lo porti sempre in tasca: dentro ci sono foto, messaggi e contatti, cioè tanti dati personali." }
+        ];
+        // caselle dorate, nell'ordine delle lettere della parola-chiave (T U T E L A)
+        const keyCells = [[5, 4], [7, 3], [13, 1], [10, 8], [13, 3], [6, 0]];
+        const ROWS = 14, COLS = 9, MARK = "①②③④⑤⑥";
+        const cells = {};
+        words.forEach(w => [...w.a].forEach((ch, i) => {
+            const r = w.r + (w.d === "v" ? i : 0), c = w.c + (w.d === "o" ? i : 0), k = r + "," + c;
+            (cells[k] = cells[k] || { r, c, sol: ch, ws: [] }).ws.push(w);
+        }));
+        let cur = null, dir = "v";
+        const $ = (r, c) => document.getElementById("c" + r + "_" + c);
+        const wordCells = w => [...w.a].map((_, i) => [w.r + (w.d === "v" ? i : 0), w.c + (w.d === "o" ? i : 0)]);
+        const activeWord = () => cur && cells[cur.r + "," + cur.c].ws.find(w => w.d === dir);
+
+        function draw() {
+            let grid = "";
+            for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+                const cell = cells[r + "," + c];
+                if (!cell) { grid += "<div></div>"; continue; }
+                const start = cell.ws.find(w => w.r === r && w.c === c), ki = keyCells.findIndex(k => k[0] === r && k[1] === c);
+                grid += `<div class="cell ${ki >= 0 ? "key" : ""}"><input id="c${r}_${c}" maxlength="2" autocomplete="off" autocapitalize="characters" aria-label="Casella ${r + 1}-${c + 1}"
+                    oninput="typed(this,${r},${c})" onkeydown="keyd(event,this,${r},${c})" onclick="sel(${r},${c})">${start ? `<span class="num">${start.n}</span>` : ""}${ki >= 0 ? `<span class="badge">${MARK[ki]}</span>` : ""}</div>`;
+            }
+            const list = d => words.filter(w => w.d === d).map(w => `<p onclick="goWord(${w.n})"><b>${w.n}.</b> ${w.q} <span class="muted">(${w.a.length})</span></p>`).join("");
+            document.getElementById("game").innerHTML = `<p>Un hacker ha cancellato il fascicolo del Garante della privacy. Ricostruite il cruciverba: le lettere nelle <b>caselle dorate</b>, lette nell'ordine ① → ⑥, formano la parola-chiave.</p>
+            <div class="now" id="now">Toccate una casella per iniziare.</div>
+            <div class="cw">${grid}</div>
+            <div class="kw" id="kw"></div>
+            <div class="clues"><div><h3>Orizzontali</h3>${list("o")}</div><div><h3>Verticali</h3>${list("v")}</div></div>
+            <button onclick="verify()">VERIFICA LE RISPOSTE</button><div id="result"></div>`;
+            update();
+        }
+        function paint() {
+            document.querySelectorAll(".cw input").forEach(i => i.classList.remove("act", "cur"));
+            const w = activeWord(); if (!w) return;
+            wordCells(w).forEach(([r, c]) => $(r, c).classList.add("act"));
+            $(cur.r, cur.c).classList.add("cur");
+            document.getElementById("now").innerHTML = `<b>${w.n} ${w.d === "o" ? "Orizzontale" : "Verticale"}</b> (${w.a.length} lettere): ${w.q}`;
+        }
+        function sel(r, c, d) {
+            const cell = cells[r + "," + c];
+            if (d) dir = d;
+            else if (cur && cur.r === r && cur.c === c && cell.ws.length > 1) dir = dir === "o" ? "v" : "o";
+            else if (!cell.ws.some(w => w.d === dir)) dir = cell.ws[0].d;
+            cur = { r, c }; paint();
+            if (document.activeElement !== $(r, c)) $(r, c).focus();
+        }
+        function goWord(n) { const w = words.find(x => x.n === n); sel(w.r, w.c, w.d); }
+        function step(n) {
+            const w = activeWord(); if (!w) return;
+            const list = wordCells(w), i = list.findIndex(([r, c]) => r === cur.r && c === cur.c), t = list[i + n];
+            if (t) sel(t[0], t[1], dir);
+        }
+        function typed(el, r, c) {
+            if (!cur || cur.r !== r || cur.c !== c) sel(r, c);
+            el.value = el.value.toUpperCase().normalize("NFD").replace(/[^A-Z]/g, "").slice(-1);
+            el.classList.remove("bad");
+            if (el.value) step(1);
+            update();
+        }
+        function keyd(e, el, r, c) {
+            const moves = { ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0] };
+            if (e.key === "Backspace" && !el.value) {
+                e.preventDefault(); step(-1);
+                const p = $(cur.r, cur.c); if (p) { p.value = ""; update(); }
+            } else if (moves[e.key]) {
+                e.preventDefault();
+                let nr = r + moves[e.key][0], nc = c + moves[e.key][1];
+                while (nr >= 0 && nr < ROWS && nc >= 0 && nc < COLS) {
+                    if (cells[nr + "," + nc]) { sel(nr, nc); return; }
+                    nr += moves[e.key][0]; nc += moves[e.key][1];
+                }
+            }
+        }
+        function update() {
+            document.getElementById("kw").textContent = keyCells.map(([r, c]) => {
+                const v = $(r, c).value; return v && v === cells[r + "," + c].sol ? v : "_";
+            }).join(" ");
+            const all = Object.values(cells).every(x => $(x.r, x.c).value === x.sol);
+            document.getElementById("result").innerHTML = all ? '<div class="notice">Fascicolo ricostruito! La parola-chiave è <span class="code">TUTELA</span><p class="code">CODICE: TUTELA</p></div>' : "";
+        }
+        function verify() {
+            let wrong = 0, empty = 0;
+            Object.values(cells).forEach(x => {
+                const el = $(x.r, x.c);
+                if (!el.value) empty++; else if (el.value !== x.sol) { wrong++; el.classList.add("bad"); }
+            });
+            if (!wrong && !empty) { update(); return; }
+            document.getElementById("result").innerHTML = `<p class="error">${wrong ? wrong + (wrong === 1 ? " lettera sbagliata (in rosso)" : " lettere sbagliate (in rosso)") : "Nessun errore finora"}${empty ? " · " + empty + " caselle ancora vuote" : ""}. Le parole che si incrociano vi aiutano a controllare.</p>`;
+        }
+        draw();
+    </script>
+</body>
+
+</html>
